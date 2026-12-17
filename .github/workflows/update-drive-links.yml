@@ -1,0 +1,45 @@
+name: Actualizar enlaces de Drive
+
+# Cron: cada 6 horas comprueba los archivos de la carpeta de Drive y, si
+# cambió alguno (ID nuevo), actualiza los enlaces del index.html y hace
+# commit a main, lo que redespliega GitHub Pages automáticamente.
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-drive-links
+  cancel-in-progress: false
+
+jobs:
+  update-links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencias del script
+        run: npm install --no-save google-auth-library
+
+      - name: Actualizar enlaces desde Drive
+        id: drive
+        env:
+          GOOGLE_SERVICE_ACCOUNT_KEY_BASE64: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY_BASE64 }}
+          GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+        run: node scripts/update-drive-links.mjs
+
+      - name: Confirmar cambios en index.html (dispara GitHub Pages)
+        if: steps.drive.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "chore: actualizar enlaces de Drive"
+          git push
